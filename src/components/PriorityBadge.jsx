@@ -1,4 +1,4 @@
-import { PRIORIDAD_LABELS } from '../data/mockData'
+import { PRIORIDAD_LABELS } from '../data/catalogos'
 
 // Badge suave con punto de color, según el diseño del Buzón
 const STYLES = {

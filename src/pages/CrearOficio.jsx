@@ -19,7 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useOficios } from '../context/oficiosContext'
 import axiosClient from '../api/axiosClient'
-import { PRIORIDADES } from '../data/mockData'
+import { PRIORIDADES } from '../data/catalogos'
 
 const FORM_INICIAL = { destino: '', categoria: '', prioridad: PRIORIDADES.MEDIA, titulo: '', descripcion: '' }
 

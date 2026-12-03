@@ -20,7 +20,7 @@ import {
   ESTADO_LABELS,
   PRIORIDAD_LABELS,
   PRIORIDADES,
-} from '../data/mockData'
+} from '../data/catalogos'
 import { useInstitucion } from '../context/institucionContext'
 import PriorityBadge from '../components/PriorityBadge'
 import Pagination from '../components/Pagination'

@@ -1,4 +1,4 @@
-import { ROLES } from '../data/mockData'
+import { ROLES } from '../data/catalogos'
 
 /** ¿Puede `actor` editar o dar de baja la cuenta de `objetivo`? */
 export function puedeGestionar(actor, objetivo) {

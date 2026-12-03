@@ -1,4 +1,4 @@
-import { ESTADO_LABELS } from '../data/mockData'
+import { ESTADO_LABELS } from '../data/catalogos'
 
 // Colores suaves según el diseño de Figma
 const STYLES = {

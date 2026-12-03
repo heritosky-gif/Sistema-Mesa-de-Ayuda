@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import {
   DIAS_REPORTE,
   OBJETIVO_HORAS_RESOLUCION,
-} from '../data/mockData'
+} from '../data/catalogos'
 import { useOficios } from '../context/oficiosContext'
 import StatusBadge from '../components/StatusBadge'
 import BarChart from '../components/charts/BarChart'

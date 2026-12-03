@@ -4,7 +4,7 @@ import { Building, ChevronDown, CircleCheck, Plus, Search, ShieldCheck, Users, X
 import { useAuth } from '../context/AuthContext'
 import { useInstitucion } from '../context/institucionContext'
 import axiosClient from '../api/axiosClient'
-import { NIVELES_DIRECTIVOS } from '../data/mockData'
+import { NIVELES_DIRECTIVOS } from '../data/catalogos'
 import Avatar from '../components/Avatar'
 import Modal from '../components/Modal'
 import Pagination from '../components/Pagination'

@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { ESTADOS_OFICIO } from '../data/mockData'
+import { ESTADOS_OFICIO } from '../data/catalogos'
 import { useOficios } from '../context/oficiosContext'
 import Avatar from './Avatar'
 import BrandLogo from './BrandLogo'

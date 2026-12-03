@@ -3,7 +3,7 @@ import { Building, ChevronDown, Clock, FileSpreadsheet, Files, Printer } from 'l
 import { useAuth } from '../context/AuthContext'
 import { useOficios } from '../context/oficiosContext'
 import axiosClient from '../api/axiosClient'
-import { OBJETIVO_HORAS_RESOLUCION } from '../data/mockData'
+import { OBJETIVO_HORAS_RESOLUCION } from '../data/catalogos'
 import GroupedBarChart from '../components/charts/GroupedBarChart'
 import DonutChart from '../components/charts/DonutChart'
 import { CHART_COLORS } from '../components/charts/chartUtils'

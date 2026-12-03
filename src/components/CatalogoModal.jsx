@@ -3,7 +3,7 @@ import { Archive, Check, Pencil, Plus, RotateCcw, Trash, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useInstitucion } from '../context/institucionContext'
 import { useOficios } from '../context/oficiosContext'
-import { getDestinoId } from '../data/mockData'
+import { getDestinoId } from '../data/catalogos'
 import Modal from './Modal'
 
 /** Alta y edición de dependencias y de sus áreas / departamentos (solo Administrador Estatal) */
