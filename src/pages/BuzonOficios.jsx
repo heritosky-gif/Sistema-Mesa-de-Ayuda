@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDown,
@@ -14,13 +14,13 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import {
   ESTADO_LABELS,
   PRIORIDAD_LABELS,
   PRIORIDADES,
 } from '../data/mockData'
-import { useOficios } from '../context/oficiosContext'
 import { useInstitucion } from '../context/institucionContext'
 import PriorityBadge from '../components/PriorityBadge'
 import Pagination from '../components/Pagination'
@@ -34,18 +34,10 @@ const getEstado = (o) => String(o.estatus || o.estado || 'PENDIENTE').toUpperCas
 const esResuelta = (o) => ['RESUELTO', 'RESUELTA', 'FINALIZADO', 'CERRADO'].includes(getEstado(o))
 
 const TABS = [
-  { id: 'todas', label: 'Todas las solicitudes', match: () => true },
-  {
-    id: 'seguimiento',
-    label: 'En seguimiento',
-    match: (o) => ['EN_PROCESO', 'EN_PROGRESO', 'ASIGNADO', 'EN_ATENCION'].includes(getEstado(o)),
-  },
-  {
-    id: 'pendientes',
-    label: 'Pendientes',
-    match: (o) => ['PENDIENTE', 'ABIERTO', 'NUEVO', 'SIN_ASIGNAR'].includes(getEstado(o)),
-  },
-  { id: 'resueltas', label: 'Resueltas', match: esResuelta },
+  { id: 'todas', label: 'Todas las solicitudes', estados: '' },
+  { id: 'seguimiento', label: 'En seguimiento', estados: 'EN_PROCESO,EN_PROGRESO,ASIGNADO,EN_ATENCION' },
+  { id: 'pendientes', label: 'Pendientes', estados: 'PENDIENTE,ABIERTO,NUEVO,SIN_ASIGNAR' },
+  { id: 'resueltas', label: 'Resueltas', estados: 'RESUELTO,RESUELTA,FINALIZADO,CERRADO' },
 ]
 
 const nombreCategoria = (o) =>
@@ -64,15 +56,8 @@ const normalizarFecha = (fecha) => {
   return null
 }
 
-// Búsqueda sin distinguir mayúsculas ni acentos
-const normalizar = (s) =>
-  String(s ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-
 export default function BuzonOficios() {
-  const { filterOficios, can , user , role } = useAuth()
+  const { can, user, role } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -80,20 +65,32 @@ export default function BuzonOficios() {
   const cerrarAviso = () => navigate(location.pathname, { replace: true, state: null })
 
   const [busqueda, setBusqueda] = useState('')
+  const [busquedaDebounced, setBusquedaDebounced] = useState('')
   const [areaSeleccionada, setAreaSeleccionada] = useState('')
   const [urgencia, setUrgencia] = useState('')
   const [tab, setTab] = useState('todas')
   const [orden, setOrden] = useState('desc')
   const [pagina, setPagina] = useState(1)
 
+  const [paginaItems, setPaginaItems] = useState([])
+  const [totalElementos, setTotalElementos] = useState(0)
+  const [totalPaginas, setTotalPaginas] = useState(1)
+  const [cargando, setCargando] = useState(false)
+
+  // Debounce de 350ms para no saturar de peticiones al escribir
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setBusquedaDebounced(busqueda.trim())
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [busqueda])
+
   const conReinicio = (setter) => (valor) => {
     setter(valor)
     setPagina(1)
   }
 
-  const { oficios } = useOficios()
   const { areas } = useInstitucion()
-  const visibles = useMemo(() => filterOficios(oficios), [filterOficios, oficios])
 
   const rolActual = String(role || user?.rol || '').toUpperCase()
   const esAdminOIntermediario = ['ADMIN', 'ADMINISTRADOR', 'INTERMEDIARIO'].includes(rolActual)
@@ -108,47 +105,55 @@ export default function BuzonOficios() {
 
   const areaValida = areasDisponibles.some((a) => (a.idArea || a.id) == areaSeleccionada) ? areaSeleccionada : ''
 
-  const filtrados = useMemo(() => {
-    const q = normalizar(busqueda.trim())
-    return visibles.filter((o) => {
-      const areaId = o.area?.idArea || o.area || o.dependenciaId
-      if (areaValida && areaId != areaValida) return false
-      if (urgencia && String(o.prioridad || '').toLowerCase() !== String(urgencia).toLowerCase()) return false
-      if (!q) return true
+  // Consulta paginada a PostgreSQL
+  useEffect(() => {
+    let cancelado = false
+    const tabActual = TABS.find((x) => x.id === tab)
 
-      const areaObj = areas.find((a) => (a.idArea || a.id) == areaId)
-      return [o.folio, o.idTicket, o.titulo || o.asunto, nombreCategoria(o), o.area?.nombre || areaObj?.nombre].some((v) =>
-        normalizar(v).includes(q)
-      )
-    })
-  }, [visibles, busqueda, areaValida, urgencia, areas])
+    const cargarTickets = async () => {
+      setCargando(true)
+      try {
+        const params = {
+          page: pagina - 1,
+          size: POR_PAGINA,
+          orden,
+        }
+        if (tabActual?.estados) params.estado = tabActual.estados
+        if (urgencia) params.prioridad = urgencia.toUpperCase()
+        if (areaValida) params.idArea = Number(areaValida)
+        if (busquedaDebounced) params.busqueda = busquedaDebounced
 
-  const conteos = Object.fromEntries(TABS.map((t) => [t.id, filtrados.filter(t.match).length]))
+        const { data } = await axiosClient.get('/api/tickets/paginados', { params })
+        if (!cancelado) {
+          setPaginaItems(data.content || [])
+          setTotalElementos(data.totalElements || 0)
+          setTotalPaginas(Math.max(1, data.totalPages || 1))
+        }
+      } catch (err) {
+        if (!cancelado) {
+          console.error('Error al cargar tickets paginados:', err)
+          setPaginaItems([])
+          setTotalElementos(0)
+          setTotalPaginas(1)
+        }
+      } finally {
+        if (!cancelado) setCargando(false)
+      }
+    }
 
-  const lista = useMemo(() => {
-    const t = TABS.find((x) => x.id === tab)
-    return filtrados
-      .filter(t.match)
-      .sort((a, b) => {
-        const fechaA = normalizarFecha(a.fechaCreacion) || ''
-        const fechaB = normalizarFecha(b.fechaCreacion) || ''
-        return (
-          esResuelta(a) - esResuelta(b) ||
-          (orden === 'desc'
-            ? String(fechaB).localeCompare(String(fechaA))
-            : String(fechaA).localeCompare(String(fechaB)))
-        )
-      })
-  }, [filtrados, tab, orden])
+    cargarTickets()
+    return () => {
+      cancelado = true
+    }
+  }, [pagina, orden, tab, urgencia, areaValida, busquedaDebounced])
 
-  const totalPaginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA))
   const paginaActual = Math.min(pagina, totalPaginas)
   const desde = (paginaActual - 1) * POR_PAGINA
-  const paginaItems = lista.slice(desde, desde + POR_PAGINA)
 
   const hayFiltros = busqueda || areaValida || urgencia || tab !== 'todas'
   const restablecer = () => {
     setBusqueda('')
+    setBusquedaDebounced('')
     setAreaSeleccionada('')
     setUrgencia('')
     setTab('todas')
@@ -177,7 +182,7 @@ export default function BuzonOficios() {
         { header: 'Prioridad', value: (o) => PRIORIDAD_LABELS[String(o.prioridad || '').toLowerCase()] || o.prioridad || '' },
         { header: 'Estado', value: (o) => ESTADO_LABELS[String(o.estatus || o.estado || '').toLowerCase()] || getEstado(o) },
       ],
-      lista
+      paginaItems
     )
   }
 
@@ -192,7 +197,7 @@ export default function BuzonOficios() {
               type="search"
               value={busqueda}
               onChange={(e) => conReinicio(setBusqueda)(e.target.value)}
-              placeholder="Buscar por folio, asunto o área"
+              placeholder="Buscar por folio o asunto"
               className="h-11 w-full rounded-lg border border-line bg-canvas pl-11 pr-4 text-sm text-slate-800 placeholder:text-slate-500 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </label>
@@ -259,7 +264,7 @@ export default function BuzonOficios() {
         <h1 className="text-[32px] font-bold leading-tight tracking-tight text-slate-900">Buzón de Oficios</h1>
         <div className="flex flex-wrap items-center gap-5">
           <p className="flex items-center gap-2 text-xs text-slate-500">
-            <RefreshCw size={14} />
+            <RefreshCw size={14} className={cargando ? 'animate-spin' : ''} />
             Actualizado hoy, {formatHora12(new Date())}
           </p>
           {can('crear_oficio') && (
@@ -288,12 +293,10 @@ export default function BuzonOficios() {
                   }`}
                 >
                   {t.label}
-                  {activa ? (
+                  {activa && (
                     <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold">
-                      {conteos[t.id]}
+                      {totalElementos}
                     </span>
-                  ) : (
-                    <span>· {conteos[t.id]}</span>
                   )}
                 </button>
               )
@@ -301,7 +304,7 @@ export default function BuzonOficios() {
           </div>
           <button
             onClick={exportar}
-            disabled={lista.length === 0}
+            disabled={paginaItems.length === 0}
             className="flex items-center gap-2 py-4 text-sm text-slate-600 hover:text-primary disabled:opacity-40"
           >
             <Download size={16} strokeWidth={1.75} />
@@ -318,7 +321,7 @@ export default function BuzonOficios() {
                 <th className="px-6 py-4 font-semibold">Área Asignada</th>
                 <th className="px-6 py-4 font-semibold">
                   <button
-                    onClick={() => setOrden((o) => (o === 'desc' ? 'asc' : 'desc'))}
+                    onClick={() => conReinicio(setOrden)(orden === 'desc' ? 'asc' : 'desc')}
                     className="inline-flex items-center gap-1 uppercase hover:text-slate-900"
                     aria-label={`Ordenar por fecha ${orden === 'desc' ? 'ascendente' : 'descendente'}`}
                   >
@@ -374,7 +377,7 @@ export default function BuzonOficios() {
             </tbody>
           </table>
 
-          {lista.length === 0 && (
+          {!cargando && paginaItems.length === 0 && (
             <div className="px-6 py-14 text-center">
               <p className="text-sm font-medium text-slate-700">No se encontraron solicitudes</p>
               <p className="mt-1 text-xs text-slate-500">Prueba con otros términos o restablece los filtros.</p>
@@ -384,9 +387,9 @@ export default function BuzonOficios() {
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line px-6 py-4">
           <p className="text-sm text-slate-500">
-            {lista.length === 0
+            {totalElementos === 0
               ? 'Sin resultados'
-              : `Mostrando ${desde + 1}–${desde + paginaItems.length} de ${lista.length} solicitudes`}
+              : `Mostrando ${desde + 1}–${desde + paginaItems.length} de ${totalElementos} solicitudes`}
           </p>
           <Pagination page={paginaActual} totalPages={totalPaginas} onChange={setPagina} />
         </div>
